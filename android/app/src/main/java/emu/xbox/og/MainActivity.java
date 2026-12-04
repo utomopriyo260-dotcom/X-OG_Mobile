@@ -112,6 +112,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     private CheckBox skipBootCheck;
     private EditText rawgApiKeyInput;
     private TextureView renderSurface;
+    private KeyboardMouseMapper kbMouse;
     private Surface currentSurface;
     private int surfaceWidth;
     private int surfaceHeight;
@@ -339,6 +340,9 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            releaseKeyboardMouse();
+        }
         if (hasFocus) {
             enterImmersiveMode();
         }
@@ -440,6 +444,22 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
         infoFrame.setVisibility(View.GONE);
         filesTabButton.setEnabled(true);
         settingsTabButton.setEnabled(true);
+    }
+
+    private KeyboardMouseMapper kbm() {
+        if (kbMouse == null) {
+            kbMouse = new KeyboardMouseMapper(settings());
+        }
+        return kbMouse;
+    }
+
+    private void releaseKeyboardMouse() {
+        if (renderSurface != null) {
+            renderSurface.releasePointerCapture();
+        }
+        if (kbMouse != null) {
+            kbMouse.releaseAll();
+        }
     }
 
     private SharedPreferences settings() {
@@ -1658,6 +1678,7 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
     @Override
     protected void onPause() {
         super.onPause();
+        releaseKeyboardMouse();
         Log.i(TAG, "Activity onPause: running=" + NativeBridge.nativeIsRunning()
                 + " emulationPaused=" + emulationPaused);
         if (NativeBridge.nativeIsRunning()) {
@@ -1719,11 +1740,36 @@ public class MainActivity extends Activity implements TextureView.SurfaceTexture
             NativeBridge.nativeSetButton(button, pressed);
             return true;
         }
+        // keyboard -> pad (hanya saat game jalan; tombol dilepas tetap diproses saat pause)
+        if (NativeBridge.nativeIsRunning() && (!emulationPaused || !pressed)
+                && !isGameControllerSource(event.getSource()) && kbm().onKey(event)) {
+            if (pressed) {
+                noteGameInputActivity();
+            }
+            return true;
+        }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
+        if ((event.getSource() & android.view.InputDevice.SOURCE_MOUSE)
+                == android.view.InputDevice.SOURCE_MOUSE
+                && renderSurface != null && NativeBridge.nativeIsRunning() && !emulationPaused
+                && !renderSurface.hasPointerCapture()) {
+            renderSurface.setFocusable(true);
+            renderSurface.setFocusableInTouchMode(true);
+            renderSurface.setOnCapturedPointerListener((v, e) -> {
+                if (emulationPaused || !NativeBridge.nativeIsRunning()) {
+                    releaseKeyboardMouse();
+                    return false;
+                }
+                noteGameInputActivity();
+                return kbm().onCapturedPointer(e);
+            });
+            renderSurface.requestFocus();
+            renderSurface.requestPointerCapture();
+        }
         if (event.getAction() == MotionEvent.ACTION_MOVE && isGameControllerSource(event.getSource())) {
             if (emulationPaused) {
                 showPauseOverlay();

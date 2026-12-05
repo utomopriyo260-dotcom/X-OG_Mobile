@@ -182,6 +182,20 @@ final class KeyboardMouseMapper {
         NativeBridge.nativeSetAxis(AndroidInputMapper.AXIS_RSTICK_Y, 0f);
     }
 
+    /** Salinan keymap: keyCode -> {kind, id, dir}. Dipakai MappingDialog. */
+    java.util.Map<Integer, int[]> snapshot() {
+        java.util.Map<Integer, int[]> m = new java.util.HashMap<>();
+        for (Map.Entry<Integer, Target> en : keyMap.entrySet()) {
+            Target t = en.getValue();
+            m.put(en.getKey(), new int[] {t.kind, t.id, t.dir});
+        }
+        return m;
+    }
+
+    float getMouseSensitivity() {
+        return mouseSensitivity;
+    }
+
     void setKeyButton(int keyCode, int button) {
         keyMap.put(keyCode, new Target(0, button, 0));
         saveKeyMap();
